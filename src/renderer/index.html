@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>工作便利贴</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="note">
+    <header class="titlebar">
+      <span class="app-name">工作贴</span>
+      <span class="today-label" id="todayLabel"></span>
+      <div class="title-actions">
+        <button class="icon-btn" id="btnHistory" title="历史回顾">☰</button>
+        <button class="icon-btn" id="btnLock" title="锁定（鼠标穿透）">◇</button>
+        <button class="icon-btn" id="btnClose" title="隐藏到托盘">×</button>
+      </div>
+    </header>
+    <div class="banner hidden" id="banner"></div>
+    <main id="sections"></main>
+    <footer class="status-bar" id="statusBar"></footer>
+    <section class="history hidden" id="historyPanel"></section>
+    <div class="ctx-menu hidden" id="ctxMenu"></div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
