@@ -28,6 +28,58 @@ function daysBetween(from, to) {
   return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86400000);
 }
 
+function createInitialState() {
+  return {
+    version: VERSION,
+    settings: {
+      bounds: null,
+      opacity: DEFAULT_OPACITY,
+      clickThrough: false,
+      lastRolloverDate: null
+    },
+    items: [],
+    archive: []
+  };
+}
+
+function isValidState(s) {
+  return !!s && typeof s === 'object' && s.version === VERSION &&
+    !!s.settings && typeof s.settings === 'object' &&
+    Array.isArray(s.items) && Array.isArray(s.archive);
+}
+
+function saveState(filePath, state) {
+  const tmp = `${filePath}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
+  fs.renameSync(tmp, filePath);
+}
+
+function loadState(filePath) {
+  if (!fs.existsSync(filePath)) {
+    const state = createInitialState();
+    saveState(filePath, state);
+    return { state, warning: null };
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (!isValidState(parsed)) throw new Error('结构不符合预期');
+    return { state: parsed, warning: null };
+  } catch (err) {
+    const backup = filePath.replace(/\.json$/, `.corrupt-${Date.now()}.json`);
+    try {
+      fs.renameSync(filePath, backup);
+    } catch (_) {
+      /* 备份失败时继续重置 */
+    }
+    const state = createInitialState();
+    saveState(filePath, state);
+    return {
+      state,
+      warning: `数据文件损坏（${err.message}），已备份为 ${path.basename(backup)} 并重置为空`
+    };
+  }
+}
+
 module.exports = {
   VERSION,
   SECTIONS,
@@ -36,5 +88,8 @@ module.exports = {
   DEFAULT_OPACITY,
   todayStr,
   formatStamp,
-  daysBetween
+  daysBetween,
+  createInitialState,
+  saveState,
+  loadState
 };
