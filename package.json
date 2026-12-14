@@ -1,0 +1,25 @@
+{
+  "name": "work-sticky",
+  "version": "0.1.0",
+  "description": "Windows 桌面工作便利贴",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/",
+    "icon": "node scripts/make-icon.js",
+    "dist": "npm run icon && electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.worksticky.app",
+    "productName": "工作便利贴",
+    "files": ["src/**/*", "assets/**/*", "package.json"],
+    "win": {
+      "target": ["nsis", "zip"],
+      "icon": "assets/icon.png"
+    }
+  }
+}
