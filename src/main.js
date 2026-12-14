@@ -191,6 +191,31 @@ function registerIpc() {
     setOpacity(value);
     return snapshot();
   });
+  ipcMain.handle('item:add', (_e, { section, text }) => {
+    store.addItem(state, { section, text });
+    persistNow();
+    return snapshot();
+  });
+  ipcMain.handle('item:toggle', (_e, { id }) => {
+    store.toggleItem(state, id);
+    persistNow();
+    return snapshot();
+  });
+}
+
+function startDateWatch() {
+  setInterval(() => {
+    const today = store.todayStr();
+    if (today !== state.settings.lastRolloverDate) {
+      store.rollover(state, today);
+      try {
+        persistNow();
+      } catch (_) {
+        /* 保存失败由下次写入重试 */
+      }
+      win?.webContents.send('state:changed');
+    }
+  }, 60 * 1000);
 }
 
 function init() {
@@ -203,6 +228,7 @@ function init() {
   registerIpc();
   createWindow();
   createTray();
+  startDateWatch();
 }
 
 const gotLock = app.requestSingleInstanceLock();

@@ -14,6 +14,7 @@ const el = {
 };
 
 let view = { items: [], settings: {}, warning: null };
+let activeAddSection = null;
 
 function weekLabel(d = new Date()) {
   const names = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -39,6 +40,11 @@ function renderItem(item) {
   const text = document.createElement('span');
   text.className = 'item-text';
   text.textContent = item.text;
+
+  check.addEventListener('click', async () => {
+    view = await window.sticky.toggleItem({ id: item.id });
+    render();
+  });
 
   row.append(check, text);
 
@@ -78,11 +84,47 @@ function renderSection(def) {
 
   for (const item of list) section.append(renderItem(item));
 
-  const add = document.createElement('div');
-  add.className = 'add-row';
-  add.dataset.section = def.key;
-  add.textContent = def.addLabel;
-  section.append(add);
+  if (activeAddSection === def.key) {
+    const input = document.createElement('input');
+    input.className = 'add-input';
+    input.placeholder = '输入事项，回车保存';
+    input.maxLength = 200;
+    input.addEventListener('keydown', async (ev) => {
+      if (ev.key === 'Escape') {
+        activeAddSection = null;
+        render();
+      } else if (ev.key === 'Enter') {
+        const text = input.value.trim();
+        if (!text) {
+          activeAddSection = null;
+          render();
+          return;
+        }
+        view = await window.sticky.addItem({ section: def.key, text });
+        render();
+      }
+    });
+    input.addEventListener('blur', () => {
+      if (activeAddSection !== def.key) return;
+      activeAddSection = null;
+      render();
+    });
+    const holder = document.createElement('div');
+    holder.className = 'add-row';
+    holder.append(input);
+    section.append(holder);
+    setTimeout(() => input.focus(), 0);
+  } else {
+    const add = document.createElement('div');
+    add.className = 'add-row';
+    add.dataset.section = def.key;
+    add.textContent = def.addLabel;
+    add.addEventListener('click', () => {
+      activeAddSection = def.key;
+      render();
+    });
+    section.append(add);
+  }
 
   return section;
 }
@@ -106,6 +148,21 @@ function render() {
   }
   document.documentElement.style.setProperty('--paper-alpha', String(view.settings.opacity ?? 0.87));
 }
+
+window.sticky.onStateChanged(async () => {
+  view = await window.sticky.getState();
+  render();
+});
+
+window.sticky.onSaveFailed((msg) => {
+  el.banner.textContent = `保存失败：${msg}`;
+  el.banner.classList.remove('hidden');
+});
+
+window.sticky.onOpacityChanged((value) => {
+  view.settings.opacity = value;
+  document.documentElement.style.setProperty('--paper-alpha', String(value));
+});
 
 async function boot() {
   view = await window.sticky.getState();
