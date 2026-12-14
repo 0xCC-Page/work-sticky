@@ -137,6 +137,64 @@ function rollover(state, today = todayStr()) {
   return { changed: true };
 }
 
+function addItem(state, { section, text }, today = todayStr()) {
+  const clean = String(text ?? '').trim().slice(0, MAX_TEXT);
+  if (!clean) return null;
+  const target = SECTIONS.includes(section) ? section : 'today';
+  const item = {
+    id: randomUUID(),
+    text: clean,
+    section: target,
+    createdDate: today,
+    doneDate: null,
+    carriedDays: 0
+  };
+  state.items.push(item);
+  return item;
+}
+
+function toggleItem(state, id, now = new Date()) {
+  const item = state.items.find((i) => i.id === id);
+  if (!item) return null;
+  item.doneDate = item.doneDate ? null : formatStamp(now);
+  return item;
+}
+
+function deleteItem(state, id) {
+  const index = state.items.findIndex((i) => i.id === id);
+  if (index === -1) return null;
+  const [item] = state.items.splice(index, 1);
+  return { item, index };
+}
+
+function restoreItem(state, { item, index }) {
+  if (!item) return null;
+  const at = Math.max(0, Math.min(index ?? state.items.length, state.items.length));
+  state.items.splice(at, 0, item);
+  return item;
+}
+
+function nextSection(section) {
+  const i = SECTIONS.indexOf(section);
+  return SECTIONS[(i + 1) % SECTIONS.length];
+}
+
+function moveItem(state, id, section) {
+  const item = state.items.find((i) => i.id === id);
+  if (!item || !SECTIONS.includes(section)) return null;
+  item.section = section;
+  return item;
+}
+
+function getHistory(state, days = 7, today = todayStr()) {
+  return state.archive
+    .filter((e) => {
+      const diff = daysBetween(e.date, today);
+      return diff >= 0 && diff < days;
+    })
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
 module.exports = {
   VERSION,
   SECTIONS,
@@ -150,5 +208,12 @@ module.exports = {
   saveState,
   loadState,
   rollover,
-  pruneArchive
+  pruneArchive,
+  addItem,
+  toggleItem,
+  deleteItem,
+  restoreItem,
+  nextSection,
+  moveItem,
+  getHistory
 };

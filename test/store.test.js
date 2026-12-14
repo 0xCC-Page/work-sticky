@@ -173,3 +173,71 @@ test('超过 30 天的归档被清理', () => {
   assert.strictEqual(s.archive.some((e) => e.date === '2026-10-01'), false);
   assert.strictEqual(s.archive.some((e) => e.date === '2026-12-10'), true);
 });
+
+test('addItem 过滤空文本并截断超长文本', () => {
+  const s = store.createInitialState();
+  assert.strictEqual(store.addItem(s, { section: 'today', text: '   ' }, '2026-12-14'), null);
+  assert.strictEqual(s.items.length, 0);
+  const long = 'A'.repeat(300);
+  const item = store.addItem(s, { section: 'today', text: long }, '2026-12-14');
+  assert.strictEqual(item.text.length, 200);
+  assert.strictEqual(item.createdDate, '2026-12-14');
+  assert.strictEqual(item.doneDate, null);
+  assert.strictEqual(item.carriedDays, 0);
+});
+
+test('addItem 对非法 section 回退到 today', () => {
+  const s = store.createInitialState();
+  const item = store.addItem(s, { section: 'nope', text: '写周报' }, '2026-12-14');
+  assert.strictEqual(item.section, 'today');
+});
+
+test('toggleItem 设置与清除完成时间', () => {
+  const s = store.createInitialState();
+  const item = store.addItem(s, { section: 'today', text: '写周报' }, '2026-12-14');
+  store.toggleItem(s, item.id, new Date(2026, 11, 14, 9, 5));
+  assert.strictEqual(s.items[0].doneDate, '2026-12-14 09:05');
+  store.toggleItem(s, item.id);
+  assert.strictEqual(s.items[0].doneDate, null);
+});
+
+test('deleteItem 返回被删条目与位置，restoreItem 原位还原', () => {
+  const s = store.createInitialState();
+  const a = store.addItem(s, { section: 'today', text: 'A' }, '2026-12-14');
+  store.addItem(s, { section: 'today', text: 'B' }, '2026-12-14');
+  store.addItem(s, { section: 'today', text: 'C' }, '2026-12-14');
+  const removed = store.deleteItem(s, a.id);
+  assert.strictEqual(removed.index, 0);
+  assert.strictEqual(s.items.length, 2);
+  store.restoreItem(s, removed);
+  assert.strictEqual(s.items.length, 3);
+  assert.strictEqual(s.items[0].id, a.id);
+});
+
+test('deleteItem 对不存在 id 返回 null', () => {
+  const s = store.createInitialState();
+  assert.strictEqual(store.deleteItem(s, 'not-exist'), null);
+});
+
+test('moveItem 与 nextSection 循环', () => {
+  const s = store.createInitialState();
+  const item = store.addItem(s, { section: 'today', text: 'A' }, '2026-12-14');
+  assert.strictEqual(store.nextSection('today'), 'tomorrow');
+  assert.strictEqual(store.nextSection('tomorrow'), 'upcoming');
+  assert.strictEqual(store.nextSection('upcoming'), 'today');
+  store.moveItem(s, item.id, 'upcoming');
+  assert.strictEqual(s.items[0].section, 'upcoming');
+});
+
+test('getHistory 按时间范围倒序返回', () => {
+  const s = store.createInitialState();
+  s.archive = [
+    { date: '2026-12-14', completed: [], carriedCount: 0, totalCount: 0 },
+    { date: '2026-12-12', completed: [], carriedCount: 0, totalCount: 0 },
+    { date: '2026-12-01', completed: [], carriedCount: 0, totalCount: 0 }
+  ];
+  const week = store.getHistory(s, 7, '2026-12-14');
+  assert.deepStrictEqual(week.map((e) => e.date), ['2026-12-14', '2026-12-12']);
+  const month = store.getHistory(s, 30, '2026-12-14');
+  assert.strictEqual(month.length, 3);
+});
