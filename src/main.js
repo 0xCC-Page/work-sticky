@@ -5,6 +5,13 @@ const path = require('node:path');
 const fs = require('node:fs');
 const store = require('./store');
 
+let desktopGuard = null;
+try {
+  desktopGuard = require('./desktop-guard');
+} catch (err) {
+  console.warn('[desktop] 桌面状态检测不可用：', err.message);
+}
+
 const DATA_DIR = path.join(app.getPath('appData'), 'work-sticky');
 const DATA_FILE = path.join(DATA_DIR, 'data.json');
 const TRAY_ICON = path.join(__dirname, '..', 'assets', 'tray.png');
@@ -18,6 +25,9 @@ let tray = null;
 let lastDeleted = null;
 let startupWarning = null;
 let isQuitting = false;
+let suppressAutoShowUntil = 0;
+let lastEmbedRescue = 0;
+let topmostByGuard = false;
 let saveTimer = null;
 
 function snapshot() {
@@ -99,27 +109,80 @@ function setAutoLaunch(enabled) {
   app.setLoginItemSettings({ openAtLogin: enabled, path: process.execPath });
 }
 
-function setAlwaysOnTop(enabled) {
-  state.settings.alwaysOnTop = enabled;
-  win?.setAlwaysOnTop(enabled, 'floating');
+// 贴桌面 = 不置顶，其他窗口自然盖住它，回到桌面时它一直在。
+// moveBottom 只有 macOS 提供，Windows 上用「不置顶 + 失焦」达到等价效果。
+function sendToBack() {
+  if (win && typeof win.moveBottom === 'function') win.moveBottom();
+}
+
+function applyDesktopMode(enabled) {
+  if (!win) return;
+  state.settings.desktopMode = enabled;
+  win.setAlwaysOnTop(false);
+  if (enabled) {
+    sendToBack();
+  } else {
+    win.show();
+    win.focus();
+  }
   persist();
   updateTrayState();
 }
 
 function toggleVisible() {
   if (!win) return;
-  if (win.isVisible()) win.hide();
-  else win.show();
+  if (win.isVisible()) {
+    suppressAutoShowUntil = Date.now() + 1500;
+    win.hide();
+  } else {
+    win.show();
+  }
+}
+
+// Win+D / 显示桌面会让桌面子窗口一起隐掉，这里低频兜底把它拉回来
+function startEmbedWatcher() {
+  setInterval(() => {
+    if (!win || isQuitting) return;
+    if (state.settings.desktopMode === false) return;
+    if (Date.now() < suppressAutoShowUntil) return;
+    // Win+D 会把桌面临时提到最顶层，普通窗口压不过它，
+    // 所以只在「显示桌面」期间临时置顶，退出后立刻取消
+    if (desktopGuard) {
+      const peeking = desktopGuard.isDesktopPeekActive(win);
+      if (peeking && !topmostByGuard) {
+        topmostByGuard = true;
+        win.setAlwaysOnTop(true, 'screen-saver');
+        win.showInactive();
+        return;
+      }
+      if (!peeking && topmostByGuard) {
+        topmostByGuard = false;
+        win.setAlwaysOnTop(false);
+      }
+    }
+    if (win.isMinimized()) {
+      if (Date.now() - lastEmbedRescue < 1500) return;
+      lastEmbedRescue = Date.now();
+      win.restore();
+      sendToBack();
+      return;
+    }
+    if (!win.isVisible() && Date.now() - lastEmbedRescue > 1500) {
+      lastEmbedRescue = Date.now();
+      win.show();
+      sendToBack();
+    }
+  }, 500);
 }
 
 function buildTrayMenu() {
   return Menu.buildFromTemplate([
     { label: win?.isVisible() ? '隐藏到托盘' : '显示贴纸', click: toggleVisible },
     {
-      label: '始终置顶',
+      label: '贴入桌面（随壁纸显示）',
       type: 'checkbox',
-      checked: state.settings.alwaysOnTop !== false,
-      click: (mi) => setAlwaysOnTop(mi.checked)
+      checked: state.settings.desktopMode !== false,
+      click: (mi) => applyDesktopMode(mi.checked)
     },
     {
       label: `锁定（鼠标穿透）　${LOCK_ACCELERATOR}`,
@@ -182,7 +245,7 @@ function createWindow() {
     resizable: true,
     hasShadow: false,
     skipTaskbar: true,
-    alwaysOnTop: state.settings.alwaysOnTop !== false,
+    alwaysOnTop: false,
     show: false,
     backgroundColor: '#00000000',
     webPreferences: {
@@ -192,16 +255,23 @@ function createWindow() {
       sandbox: true
     }
   });
-  win.setAlwaysOnTop(state.settings.alwaysOnTop !== false, 'floating');
+  win.setAlwaysOnTop(false);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => {
     win.show();
     applyClickThrough(!!state.settings.clickThrough);
+    if (state.settings.desktopMode !== false) {
+      setTimeout(() => applyDesktopMode(true), 400);
+    }
   });
   const remember = () => {
     state.settings.bounds = win.getBounds();
     persist();
   };
+  // 贴桌面时失去焦点就沉到后面，避免压在别的窗口上面
+  win.on('blur', () => {
+    if (state.settings.desktopMode !== false) sendToBack();
+  });
   win.on('moved', remember);
   win.on('resized', remember);
   win.on('close', (e) => {
@@ -215,8 +285,10 @@ function createWindow() {
 function registerIpc() {
   ipcMain.handle('state:get', () => snapshot());
   ipcMain.handle('win:hide', () => {
+    suppressAutoShowUntil = Date.now() + 1500;
     win?.hide();
   });
+  ipcMain.handle('win:bounds', () => (win ? win.getBounds() : null));
   ipcMain.handle('win:clickThrough', (_e, { enabled }) => {
     applyClickThrough(enabled);
     return snapshot();
@@ -288,6 +360,7 @@ function init() {
   createWindow();
   createTray();
   startDateWatch();
+  startEmbedWatcher();
   globalShortcut.register(LOCK_ACCELERATOR, () => applyClickThrough(!state.settings.clickThrough));
 }
 

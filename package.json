@@ -16,10 +16,24 @@
   "build": {
     "appId": "com.worksticky.app",
     "productName": "工作便利贴",
-    "files": ["src/**/*", "assets/**/*", "package.json"],
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "node_modules/koffi/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ],
     "win": {
-      "target": ["nsis", "zip"],
+      "target": [
+        "nsis",
+        "zip"
+      ],
       "icon": "assets/icon.png"
     }
+  },
+  "dependencies": {
+    "koffi": "^3.5.0"
   }
 }
