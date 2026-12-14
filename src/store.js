@@ -35,6 +35,7 @@ function createInitialState() {
       bounds: null,
       opacity: DEFAULT_OPACITY,
       clickThrough: false,
+      alwaysOnTop: true,
       lastRolloverDate: null
     },
     items: [],

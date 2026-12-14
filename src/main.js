@@ -99,6 +99,13 @@ function setAutoLaunch(enabled) {
   app.setLoginItemSettings({ openAtLogin: enabled, path: process.execPath });
 }
 
+function setAlwaysOnTop(enabled) {
+  state.settings.alwaysOnTop = enabled;
+  win?.setAlwaysOnTop(enabled, 'floating');
+  persist();
+  updateTrayState();
+}
+
 function toggleVisible() {
   if (!win) return;
   if (win.isVisible()) win.hide();
@@ -107,7 +114,13 @@ function toggleVisible() {
 
 function buildTrayMenu() {
   return Menu.buildFromTemplate([
-    { label: win?.isVisible() ? '隐藏贴纸' : '显示贴纸', click: toggleVisible },
+    { label: win?.isVisible() ? '隐藏到托盘' : '显示贴纸', click: toggleVisible },
+    {
+      label: '始终置顶',
+      type: 'checkbox',
+      checked: state.settings.alwaysOnTop !== false,
+      click: (mi) => setAlwaysOnTop(mi.checked)
+    },
     {
       label: `锁定（鼠标穿透）　${LOCK_ACCELERATOR}`,
       type: 'checkbox',
@@ -169,7 +182,7 @@ function createWindow() {
     resizable: true,
     hasShadow: false,
     skipTaskbar: true,
-    alwaysOnTop: true,
+    alwaysOnTop: state.settings.alwaysOnTop !== false,
     show: false,
     backgroundColor: '#00000000',
     webPreferences: {
@@ -179,7 +192,7 @@ function createWindow() {
       sandbox: true
     }
   });
-  win.setAlwaysOnTop(true, 'floating');
+  win.setAlwaysOnTop(state.settings.alwaysOnTop !== false, 'floating');
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => {
     win.show();
