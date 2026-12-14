@@ -133,7 +133,7 @@ test('daysBetween 跨月跨年正确', () => {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `node --test test/`
+Run: `node --test`
 Expected: FAIL，报错信息包含 `Cannot find module '../src/store'`。
 
 - [ ] **Step 3: 实现日期工具**
@@ -185,7 +185,7 @@ module.exports = {
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `node --test test/`
+Run: `node --test`
 Expected: PASS，4 个测试全绿。
 
 - [ ] **Step 5: 提交**
@@ -274,7 +274,7 @@ test('saveState 在目录不存在时抛错且不产生半截文件', () => {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `node --test test/`
+Run: `node --test`
 Expected: FAIL，`store.createInitialState is not a function`。
 
 - [ ] **Step 3: 实现状态读写**
@@ -355,7 +355,7 @@ module.exports = {
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `node --test test/`
+Run: `node --test`
 Expected: PASS，9 个测试全绿。
 
 - [ ] **Step 5: 提交**
@@ -467,7 +467,7 @@ test('超过 30 天的归档被清理', () => {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `node --test test/`
+Run: `node --test`
 Expected: FAIL，`store.rollover is not a function`。
 
 - [ ] **Step 3: 实现结算逻辑**
@@ -537,7 +537,7 @@ function rollover(state, today = todayStr()) {
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `node --test test/`
+Run: `node --test`
 Expected: PASS，15 个测试全绿。
 
 - [ ] **Step 5: 提交**
@@ -629,7 +629,7 @@ test('getHistory 按时间范围倒序返回', () => {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `node --test test/`
+Run: `node --test`
 Expected: FAIL，`store.addItem is not a function`。
 
 - [ ] **Step 3: 实现条目操作**
@@ -710,7 +710,7 @@ function getHistory(state, days = 7, today = todayStr()) {
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `node --test test/`
+Run: `node --test`
 Expected: PASS，22 个测试全绿。
 
 - [ ] **Step 5: 提交**

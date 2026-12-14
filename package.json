@@ -5,7 +5,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/",
+    "test": "node --test",
     "icon": "node scripts/make-icon.js",
     "dist": "npm run icon && electron-builder --win"
   },
