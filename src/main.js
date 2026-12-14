@@ -69,6 +69,7 @@ function applyClickThrough(enabled) {
   state.settings.clickThrough = enabled;
   persist();
   updateTrayState();
+  win.webContents.send('settings:lock', enabled);
   if (enabled) {
     tray?.displayBalloon({
       title: '已锁定（鼠标穿透）',
@@ -206,6 +207,11 @@ function registerIpc() {
   ipcMain.handle('win:clickThrough', (_e, { enabled }) => {
     applyClickThrough(enabled);
     return snapshot();
+  });
+  ipcMain.handle('win:lockHover', (_e, { active }) => {
+    if (!win || !state.settings.clickThrough) return false;
+    win.setIgnoreMouseEvents(!active, { forward: true });
+    return true;
   });
   ipcMain.handle('win:opacity', (_e, { value }) => {
     setOpacity(value);

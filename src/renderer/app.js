@@ -214,6 +214,23 @@ document.addEventListener('keydown', async (ev) => {
   }
 });
 
+let lockHoverActive = false;
+document.addEventListener('mousemove', (ev) => {
+  if (!view.settings.clickThrough) {
+    if (lockHoverActive) {
+      lockHoverActive = false;
+      window.sticky.lockHover({ active: false });
+    }
+    return;
+  }
+  const r = document.getElementById('btnLock').getBoundingClientRect();
+  const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+  if (inside !== lockHoverActive) {
+    lockHoverActive = inside;
+    window.sticky.lockHover({ active: inside });
+  }
+});
+
 function renderHistory(entries) {
   historyPanel.replaceChildren();
 
@@ -316,6 +333,11 @@ function render() {
     view.warning = null;
   }
   document.documentElement.style.setProperty('--paper-alpha', String(view.settings.opacity ?? 0.87));
+
+  const lockBtn = document.getElementById('btnLock');
+  const locked = !!view.settings.clickThrough;
+  lockBtn.textContent = locked ? '◆' : '◇';
+  lockBtn.title = locked ? '已锁定（鼠标穿透），点击解锁' : '锁定（鼠标穿透）';
 }
 
 window.sticky.onStateChanged(async () => {
@@ -333,6 +355,11 @@ window.sticky.onOpacityChanged((value) => {
   document.documentElement.style.setProperty('--paper-alpha', String(value));
 });
 
+window.sticky.onLockChanged((locked) => {
+  view.settings.clickThrough = locked;
+  render();
+});
+
 async function boot() {
   view = await window.sticky.getState();
   render();
@@ -348,7 +375,7 @@ async function boot() {
   });
 
   document.getElementById('btnLock').addEventListener('click', async () => {
-    view = await window.sticky.setClickThrough({ enabled: true });
+    view = await window.sticky.setClickThrough({ enabled: !view.settings.clickThrough });
     render();
   });
 }

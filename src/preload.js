@@ -11,9 +11,11 @@ contextBridge.exposeInMainWorld('sticky', {
   moveItem: (payload) => ipcRenderer.invoke('item:move', payload),
   getHistory: (payload) => ipcRenderer.invoke('history:get', payload),
   setClickThrough: (payload) => ipcRenderer.invoke('win:clickThrough', payload),
+  lockHover: (payload) => ipcRenderer.invoke('win:lockHover', payload),
   setOpacity: (payload) => ipcRenderer.invoke('win:opacity', payload),
   hide: () => ipcRenderer.invoke('win:hide'),
   onStateChanged: (cb) => ipcRenderer.on('state:changed', () => cb()),
   onSaveFailed: (cb) => ipcRenderer.on('save:failed', (_e, msg) => cb(msg)),
-  onOpacityChanged: (cb) => ipcRenderer.on('settings:opacity', (_e, value) => cb(value))
+  onOpacityChanged: (cb) => ipcRenderer.on('settings:opacity', (_e, value) => cb(value)),
+  onLockChanged: (cb) => ipcRenderer.on('settings:lock', (_e, value) => cb(value))
 });
