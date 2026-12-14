@@ -1,15 +1,18 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const store = require('./store');
 
 const DATA_DIR = path.join(app.getPath('appData'), 'work-sticky');
 const DATA_FILE = path.join(DATA_DIR, 'data.json');
+const TRAY_ICON = path.join(__dirname, '..', 'assets', 'tray.png');
+const OPACITY_OPTIONS = [0.6, 0.75, 0.87, 0.95];
 
 let win = null;
 let state = null;
+let tray = null;
 let startupWarning = null;
 let isQuitting = false;
 let saveTimer = null;
@@ -57,6 +60,84 @@ function visibleBounds() {
   return visible ? b : fallback();
 }
 
+function applyClickThrough(enabled) {
+  if (!win) return;
+  win.setIgnoreMouseEvents(enabled, { forward: true });
+  state.settings.clickThrough = enabled;
+  persist();
+  refreshTrayMenu();
+}
+
+function setOpacity(value) {
+  state.settings.opacity = value;
+  persist();
+  win?.webContents.send('settings:opacity', value);
+  refreshTrayMenu();
+}
+
+function isAutoLaunch() {
+  try {
+    return app.getLoginItemSettings().openAtLogin;
+  } catch (_) {
+    return false;
+  }
+}
+
+function setAutoLaunch(enabled) {
+  app.setLoginItemSettings({ openAtLogin: enabled, path: process.execPath });
+}
+
+function toggleVisible() {
+  if (!win) return;
+  if (win.isVisible()) win.hide();
+  else win.show();
+}
+
+function buildTrayMenu() {
+  return Menu.buildFromTemplate([
+    { label: win?.isVisible() ? '隐藏贴纸' : '显示贴纸', click: toggleVisible },
+    {
+      label: state.settings.clickThrough ? '解除锁定' : '锁定（鼠标穿透）',
+      click: () => applyClickThrough(!state.settings.clickThrough)
+    },
+    { type: 'separator' },
+    { label: '开机自启', type: 'checkbox', checked: isAutoLaunch(), click: (mi) => setAutoLaunch(mi.checked) },
+    {
+      label: '透明度',
+      submenu: OPACITY_OPTIONS.map((v) => ({
+        label: `${Math.round(v * 100)}%`,
+        type: 'radio',
+        checked: Math.abs(state.settings.opacity - v) < 0.001,
+        click: () => setOpacity(v)
+      }))
+    },
+    { type: 'separator' },
+    {
+      label: '退出',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      }
+    }
+  ]);
+}
+
+function refreshTrayMenu() {
+  tray?.setContextMenu(buildTrayMenu());
+}
+
+function createTray() {
+  let icon = nativeImage.createFromPath(TRAY_ICON);
+  if (!icon.isEmpty()) icon = icon.resize({ width: 16, height: 16 });
+  tray = new Tray(icon);
+  tray.setToolTip('工作便利贴');
+  tray.setContextMenu(buildTrayMenu());
+  tray.on('double-click', () => {
+    if (state.settings.clickThrough) applyClickThrough(false);
+    else toggleVisible();
+  });
+}
+
 function createWindow() {
   win = new BrowserWindow({
     ...visibleBounds(),
@@ -79,7 +160,10 @@ function createWindow() {
   });
   win.setAlwaysOnTop(true, 'floating');
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    win.show();
+    applyClickThrough(!!state.settings.clickThrough);
+  });
   const remember = () => {
     state.settings.bounds = win.getBounds();
     persist();
@@ -99,6 +183,14 @@ function registerIpc() {
   ipcMain.handle('win:hide', () => {
     win?.hide();
   });
+  ipcMain.handle('win:clickThrough', (_e, { enabled }) => {
+    applyClickThrough(enabled);
+    return snapshot();
+  });
+  ipcMain.handle('win:opacity', (_e, { value }) => {
+    setOpacity(value);
+    return snapshot();
+  });
 }
 
 function init() {
@@ -110,6 +202,7 @@ function init() {
   store.saveState(DATA_FILE, state);
   registerIpc();
   createWindow();
+  createTray();
 }
 
 const gotLock = app.requestSingleInstanceLock();
