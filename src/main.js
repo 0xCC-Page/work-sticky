@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, globalShortcut } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const store = require('./store');
@@ -8,6 +8,8 @@ const store = require('./store');
 const DATA_DIR = path.join(app.getPath('appData'), 'work-sticky');
 const DATA_FILE = path.join(DATA_DIR, 'data.json');
 const TRAY_ICON = path.join(__dirname, '..', 'assets', 'tray.png');
+const TRAY_ICON_LOCKED = path.join(__dirname, '..', 'assets', 'tray-locked.png');
+const LOCK_ACCELERATOR = 'Control+Alt+L';
 const OPACITY_OPTIONS = [0.6, 0.75, 0.87, 0.95];
 
 let win = null;
@@ -66,14 +68,22 @@ function applyClickThrough(enabled) {
   win.setIgnoreMouseEvents(enabled, { forward: true });
   state.settings.clickThrough = enabled;
   persist();
-  refreshTrayMenu();
+  updateTrayState();
+  if (enabled) {
+    tray?.displayBalloon({
+      title: '已锁定（鼠标穿透）',
+      content: `右键托盘图标选择「解除锁定」，或按 ${LOCK_ACCELERATOR}`,
+      iconType: 'info',
+      noSound: true
+    });
+  }
 }
 
 function setOpacity(value) {
   state.settings.opacity = value;
   persist();
   win?.webContents.send('settings:opacity', value);
-  refreshTrayMenu();
+  updateTrayState();
 }
 
 function isAutoLaunch() {
@@ -98,8 +108,10 @@ function buildTrayMenu() {
   return Menu.buildFromTemplate([
     { label: win?.isVisible() ? '隐藏贴纸' : '显示贴纸', click: toggleVisible },
     {
-      label: state.settings.clickThrough ? '解除锁定' : '锁定（鼠标穿透）',
-      click: () => applyClickThrough(!state.settings.clickThrough)
+      label: `锁定（鼠标穿透）　${LOCK_ACCELERATOR}`,
+      type: 'checkbox',
+      checked: !!state.settings.clickThrough,
+      click: (mi) => applyClickThrough(mi.checked)
     },
     { type: 'separator' },
     { label: '开机自启', type: 'checkbox', checked: isAutoLaunch(), click: (mi) => setAutoLaunch(mi.checked) },
@@ -123,8 +135,14 @@ function buildTrayMenu() {
   ]);
 }
 
-function refreshTrayMenu() {
-  tray?.setContextMenu(buildTrayMenu());
+function updateTrayState() {
+  if (!tray) return;
+  const locked = !!state.settings.clickThrough;
+  let icon = nativeImage.createFromPath(locked ? TRAY_ICON_LOCKED : TRAY_ICON);
+  if (!icon.isEmpty()) icon = icon.resize({ width: 16, height: 16 });
+  tray.setImage(icon);
+  tray.setToolTip(locked ? '工作便利贴 · 已锁定（鼠标穿透）' : '工作便利贴');
+  tray.setContextMenu(buildTrayMenu());
 }
 
 function createTray() {
@@ -137,6 +155,7 @@ function createTray() {
     if (state.settings.clickThrough) applyClickThrough(false);
     else toggleVisible();
   });
+  updateTrayState();
 }
 
 function createWindow() {
@@ -243,12 +262,14 @@ function init() {
   const loaded = store.loadState(DATA_FILE);
   state = loaded.state;
   startupWarning = loaded.warning;
+  state.settings.clickThrough = false;
   store.rollover(state, store.todayStr());
   store.saveState(DATA_FILE, state);
   registerIpc();
   createWindow();
   createTray();
   startDateWatch();
+  globalShortcut.register(LOCK_ACCELERATOR, () => applyClickThrough(!state.settings.clickThrough));
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -264,5 +285,6 @@ if (!gotLock) {
   app.on('window-all-closed', () => {
     /* 常驻托盘，不退出 */
   });
+  app.on('will-quit', () => globalShortcut.unregisterAll());
   app.whenReady().then(init);
 }

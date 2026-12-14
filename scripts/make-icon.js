@@ -23,7 +23,7 @@ function chunk(type, data) {
   return Buffer.concat([len, typeBuf, data, crcBuf]);
 }
 
-function render(size) {
+function render(size, locked = false) {
   const raw = Buffer.alloc(size * (size * 4 + 1));
   const inset = Math.round(size * 0.09);
   const barX1 = Math.round(size * 0.2);
@@ -34,14 +34,14 @@ function render(size) {
     for (let x = 0; x < size; x++) {
       const o = row + 1 + x * 4;
       const inside = x >= inset && x < size - inset && y >= inset && y < size - inset;
-      raw[o] = 253;
-      raw[o + 1] = 246;
-      raw[o + 2] = 227;
+      raw[o] = locked ? 196 : 253;
+      raw[o + 1] = locked ? 196 : 246;
+      raw[o + 2] = locked ? 196 : 227;
       raw[o + 3] = inside ? 255 : 0;
       if (inside && x >= barX1 && x <= barX2) {
-        raw[o] = 217;
-        raw[o + 1] = 119;
-        raw[o + 2] = 6;
+        raw[o] = locked ? 128 : 217;
+        raw[o + 1] = locked ? 128 : 119;
+        raw[o + 2] = locked ? 128 : 6;
       }
     }
   }
@@ -61,5 +61,6 @@ function render(size) {
 const outDir = path.join(__dirname, '..', 'assets');
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'tray.png'), render(32));
+fs.writeFileSync(path.join(outDir, 'tray-locked.png'), render(32, true));
 fs.writeFileSync(path.join(outDir, 'icon.png'), render(256));
 console.log('图标已生成:', fs.readdirSync(outDir).join(', '));
