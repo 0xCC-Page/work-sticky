@@ -143,6 +143,7 @@ function renderSection(def) {
       }
     });
     input.addEventListener('blur', () => {
+      if (!input.isConnected) return;
       if (activeAddSection !== def.key) return;
       activeAddSection = null;
       render();
