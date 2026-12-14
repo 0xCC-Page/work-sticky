@@ -13,6 +13,7 @@ const OPACITY_OPTIONS = [0.6, 0.75, 0.87, 0.95];
 let win = null;
 let state = null;
 let tray = null;
+let lastDeleted = null;
 let startupWarning = null;
 let isQuitting = false;
 let saveTimer = null;
@@ -198,6 +199,24 @@ function registerIpc() {
   });
   ipcMain.handle('item:toggle', (_e, { id }) => {
     store.toggleItem(state, id);
+    persistNow();
+    return snapshot();
+  });
+  ipcMain.handle('item:delete', (_e, { id }) => {
+    lastDeleted = store.deleteItem(state, id);
+    persistNow();
+    return snapshot();
+  });
+  ipcMain.handle('item:restore', () => {
+    if (lastDeleted) {
+      store.restoreItem(state, lastDeleted);
+      lastDeleted = null;
+      persistNow();
+    }
+    return snapshot();
+  });
+  ipcMain.handle('item:move', (_e, { id, section }) => {
+    store.moveItem(state, id, section);
     persistNow();
     return snapshot();
   });

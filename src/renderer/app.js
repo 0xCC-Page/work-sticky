@@ -13,6 +13,10 @@ const el = {
   banner: document.getElementById('banner')
 };
 
+const ctxMenu = document.getElementById('ctxMenu');
+const SECTION_NAMES = { today: '今日', tomorrow: '明日', upcoming: '近期' };
+let lastDeleteAt = 0;
+
 let view = { items: [], settings: {}, warning: null };
 let activeAddSection = null;
 
@@ -47,6 +51,38 @@ function renderItem(item) {
   });
 
   row.append(check, text);
+
+  const actions = document.createElement('span');
+  actions.className = 'item-actions';
+
+  const moveBtn = document.createElement('button');
+  moveBtn.textContent = '⇢';
+  moveBtn.title = '移到下一段';
+  moveBtn.addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    const sections = ['today', 'tomorrow', 'upcoming'];
+    const next = sections[(sections.indexOf(item.section) + 1) % sections.length];
+    view = await window.sticky.moveItem({ id: item.id, section: next });
+    render();
+  });
+
+  const delBtn = document.createElement('button');
+  delBtn.textContent = '×';
+  delBtn.title = '删除';
+  delBtn.addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    view = await window.sticky.deleteItem({ id: item.id });
+    lastDeleteAt = Date.now();
+    render();
+  });
+
+  actions.append(moveBtn, delBtn);
+  row.append(actions);
+
+  row.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    openCtxMenu(ev.clientX, ev.clientY, item);
+  });
 
   if (item.carriedDays > 0 && !item.doneDate) {
     const tag = document.createElement('span');
@@ -128,6 +164,52 @@ function renderSection(def) {
 
   return section;
 }
+
+function openCtxMenu(x, y, item) {
+  ctxMenu.replaceChildren();
+  for (const key of ['today', 'tomorrow', 'upcoming']) {
+    if (key === item.section) continue;
+    const b = document.createElement('button');
+    b.textContent = `移到${SECTION_NAMES[key]}`;
+    b.addEventListener('click', async () => {
+      hideCtxMenu();
+      view = await window.sticky.moveItem({ id: item.id, section: key });
+      render();
+    });
+    ctxMenu.append(b);
+  }
+  const del = document.createElement('button');
+  del.className = 'danger';
+  del.textContent = '删除';
+  del.addEventListener('click', async () => {
+    hideCtxMenu();
+    view = await window.sticky.deleteItem({ id: item.id });
+    lastDeleteAt = Date.now();
+    render();
+  });
+  ctxMenu.append(del);
+
+  ctxMenu.style.left = `${Math.min(x, window.innerWidth - 120)}px`;
+  ctxMenu.style.top = `${Math.min(y, window.innerHeight - 100)}px`;
+  ctxMenu.classList.remove('hidden');
+}
+
+function hideCtxMenu() {
+  ctxMenu.classList.add('hidden');
+}
+
+document.addEventListener('click', () => hideCtxMenu());
+document.addEventListener('contextmenu', (ev) => {
+  if (!ev.target.closest('.item')) hideCtxMenu();
+});
+
+document.addEventListener('keydown', async (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && Date.now() - lastDeleteAt < 10000) {
+    lastDeleteAt = 0;
+    view = await window.sticky.restoreItem();
+    render();
+  }
+});
 
 function render() {
   el.todayLabel.textContent = weekLabel();
