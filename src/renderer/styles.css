@@ -214,4 +214,38 @@ main::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.25); border-ra
 .ctx-menu button:hover { background: rgba(0, 0, 0, 0.06); }
 .ctx-menu .danger { color: #b91c1c; }
 
+.history-head { display: flex; align-items: center; }
+.history-title { font-weight: 650; font-size: 12px; }
+.history-switch { margin-left: auto; display: flex; gap: 4px; }
+.history-switch button {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.05);
+  color: #78716c;
+  font-size: 9px;
+  cursor: pointer;
+}
+.history-switch button.active { background: var(--today-ink); color: #fff; }
+
+.history-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 56px;
+  padding: 0 2px;
+}
+.chart-col { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.chart-bar { width: 100%; min-height: 1px; border-radius: 3px 3px 0 0; background: rgba(180, 83, 9, 0.45); }
+
+.history-list { flex: 1; overflow-y: auto; font-size: 10px; }
+.history-list::-webkit-scrollbar { width: 4px; }
+.history-list::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.25); border-radius: 2px; }
+.history-day { padding: 6px 0; border-top: 1px solid var(--line); }
+.history-day-head { display: flex; margin-bottom: 3px; color: #78716c; font-weight: 700; }
+.history-day-head span:last-child { margin-left: auto; font-weight: 400; color: var(--muted); }
+.history-line { line-height: 1.7; color: #57534e; }
+.history-line.carried { color: var(--today-ink); }
+.history-empty { padding: 12px 0; color: var(--muted); text-align: center; }
+
 .hidden { display: none !important; }

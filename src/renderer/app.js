@@ -14,6 +14,8 @@ const el = {
 };
 
 const ctxMenu = document.getElementById('ctxMenu');
+const historyPanel = document.getElementById('historyPanel');
+let historyDays = 7;
 const SECTION_NAMES = { today: '今日', tomorrow: '明日', upcoming: '近期' };
 let lastDeleteAt = 0;
 
@@ -211,6 +213,84 @@ document.addEventListener('keydown', async (ev) => {
   }
 });
 
+function renderHistory(entries) {
+  historyPanel.replaceChildren();
+
+  const head = document.createElement('div');
+  head.className = 'history-head';
+  const title = document.createElement('span');
+  title.className = 'history-title';
+  title.textContent = '历史回顾';
+  const switcher = document.createElement('span');
+  switcher.className = 'history-switch';
+  for (const days of [7, 30]) {
+    const b = document.createElement('button');
+    b.textContent = `${days} 天`;
+    b.className = days === historyDays ? 'active' : '';
+    b.addEventListener('click', () => {
+      historyDays = days;
+      loadHistory();
+    });
+    switcher.append(b);
+  }
+  head.append(title, switcher);
+
+  const chart = document.createElement('div');
+  chart.className = 'history-chart';
+  const max = Math.max(1, ...entries.map((e) => e.completed.length));
+  for (const e of [...entries].reverse()) {
+    const col = document.createElement('div');
+    col.className = 'chart-col';
+    const bar = document.createElement('div');
+    bar.className = 'chart-bar';
+    bar.style.height = `${Math.round((e.completed.length / max) * 100)}%`;
+    bar.title = `${e.date} 完成 ${e.completed.length}`;
+    col.append(bar);
+    chart.append(col);
+  }
+
+  const list = document.createElement('div');
+  list.className = 'history-list';
+  if (entries.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'history-empty';
+    empty.textContent = '这段时间还没有历史记录';
+    list.append(empty);
+  }
+  for (const e of entries) {
+    const block = document.createElement('div');
+    block.className = 'history-day';
+    const meta = document.createElement('div');
+    meta.className = 'history-day-head';
+    const day = document.createElement('span');
+    day.textContent = e.date;
+    const counts = document.createElement('span');
+    counts.textContent = `完成 ${e.completed.length} · 结转 ${e.carriedCount} · 共 ${e.totalCount}`;
+    meta.append(day, counts);
+    block.append(meta);
+    for (const c of e.completed) {
+      const line = document.createElement('div');
+      line.className = 'history-line';
+      line.textContent = `✓ ${c.text}`;
+      block.append(line);
+    }
+    if (e.carriedCount > 0) {
+      const line = document.createElement('div');
+      line.className = 'history-line carried';
+      line.textContent = `↻ ${e.carriedCount} 项结转到下一天`;
+      block.append(line);
+    }
+    list.append(block);
+  }
+
+  historyPanel.append(head, chart, list);
+}
+
+async function loadHistory() {
+  const { entries } = await window.sticky.getHistory({ days: historyDays });
+  renderHistory(entries);
+}
+
 function render() {
   el.todayLabel.textContent = weekLabel();
   el.sections.replaceChildren(...SECTIONS.map(renderSection));
@@ -249,6 +329,16 @@ window.sticky.onOpacityChanged((value) => {
 async function boot() {
   view = await window.sticky.getState();
   render();
+
+  document.getElementById('btnHistory').addEventListener('click', () => {
+    const hidden = historyPanel.classList.contains('hidden');
+    if (hidden) {
+      historyPanel.classList.remove('hidden');
+      loadHistory();
+    } else {
+      historyPanel.classList.add('hidden');
+    }
+  });
 }
 
 document.getElementById('btnClose').addEventListener('click', () => window.sticky.hide());

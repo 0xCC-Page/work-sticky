@@ -220,6 +220,7 @@ function registerIpc() {
     persistNow();
     return snapshot();
   });
+  ipcMain.handle('history:get', (_e, { days }) => ({ entries: store.getHistory(state, days) }));
 }
 
 function startDateWatch() {

@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('sticky', {
   deleteItem: (payload) => ipcRenderer.invoke('item:delete', payload),
   restoreItem: () => ipcRenderer.invoke('item:restore'),
   moveItem: (payload) => ipcRenderer.invoke('item:move', payload),
+  getHistory: (payload) => ipcRenderer.invoke('history:get', payload),
   hide: () => ipcRenderer.invoke('win:hide'),
   onStateChanged: (cb) => ipcRenderer.on('state:changed', () => cb()),
   onSaveFailed: (cb) => ipcRenderer.on('save:failed', (_e, msg) => cb(msg)),
