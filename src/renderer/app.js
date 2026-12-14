@@ -339,6 +339,11 @@ async function boot() {
       historyPanel.classList.add('hidden');
     }
   });
+
+  document.getElementById('btnLock').addEventListener('click', async () => {
+    view = await window.sticky.setClickThrough({ enabled: true });
+    render();
+  });
 }
 
 document.getElementById('btnClose').addEventListener('click', () => window.sticky.hide());
