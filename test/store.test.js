@@ -85,3 +85,91 @@ test('saveState 在目录不存在时抛错且不产生半截文件', () => {
   assert.throws(() => store.saveState(file, store.createInitialState()));
   assert.strictEqual(fs.existsSync(`${file}.tmp`), false);
 });
+
+function mkItem(id, section, extra = {}) {
+  return {
+    id,
+    text: `事项-${id}`,
+    section,
+    createdDate: '2026-12-13',
+    doneDate: null,
+    carriedDays: 0,
+    ...extra
+  };
+}
+
+function mkState(lastRolloverDate) {
+  const s = store.createInitialState();
+  s.settings.lastRolloverDate = lastRolloverDate;
+  return s;
+}
+
+test('跨 1 天：今日项 +1，明日项变今日且不标注', () => {
+  const s = mkState('2026-12-13');
+  s.items = [mkItem('a', 'today'), mkItem('b', 'tomorrow'), mkItem('c', 'upcoming')];
+  const r = store.rollover(s, '2026-12-14');
+  assert.strictEqual(r.changed, true);
+  const a = s.items.find((i) => i.id === 'a');
+  const b = s.items.find((i) => i.id === 'b');
+  const c = s.items.find((i) => i.id === 'c');
+  assert.strictEqual(a.section, 'today');
+  assert.strictEqual(a.carriedDays, 1);
+  assert.strictEqual(b.section, 'today');
+  assert.strictEqual(b.carriedDays, 0);
+  assert.strictEqual(c.section, 'upcoming');
+  assert.strictEqual(c.carriedDays, 0);
+  assert.strictEqual(s.settings.lastRolloverDate, '2026-12-14');
+});
+
+test('跨 3 天：今日项 +3，明日项 +2', () => {
+  const s = mkState('2026-12-11');
+  s.items = [mkItem('a', 'today'), mkItem('b', 'tomorrow')];
+  store.rollover(s, '2026-12-14');
+  assert.strictEqual(s.items.find((i) => i.id === 'a').carriedDays, 3);
+  assert.strictEqual(s.items.find((i) => i.id === 'b').carriedDays, 2);
+});
+
+test('已完成条目归档并从列表移除', () => {
+  const s = mkState('2026-12-13');
+  s.items = [
+    mkItem('a', 'today', { doneDate: '2026-12-13 10:20' }),
+    mkItem('b', 'today')
+  ];
+  store.rollover(s, '2026-12-14');
+  assert.strictEqual(s.items.length, 1);
+  const entry = s.archive.find((e) => e.date === '2026-12-13');
+  assert.strictEqual(entry.completed.length, 1);
+  assert.strictEqual(entry.completed[0].text, '事项-a');
+  assert.strictEqual(entry.carriedCount, 1);
+  assert.strictEqual(entry.totalCount, 2);
+});
+
+test('同日重复结算不产生变化', () => {
+  const s = mkState('2026-12-13');
+  s.items = [mkItem('a', 'today')];
+  store.rollover(s, '2026-12-14');
+  const first = JSON.stringify(s);
+  const r2 = store.rollover(s, '2026-12-14');
+  assert.strictEqual(r2.changed, false);
+  assert.strictEqual(JSON.stringify(s), first);
+});
+
+test('首次运行仅记录日期，不做结转', () => {
+  const s = store.createInitialState();
+  s.items = [mkItem('a', 'today')];
+  const r = store.rollover(s, '2026-12-14');
+  assert.strictEqual(r.changed, false);
+  assert.strictEqual(s.settings.lastRolloverDate, '2026-12-14');
+  assert.strictEqual(s.items[0].carriedDays, 0);
+});
+
+test('超过 30 天的归档被清理', () => {
+  const s = mkState('2026-12-13');
+  s.archive = [
+    { date: '2026-10-01', completed: [{ text: '旧', section: 'today' }], carriedCount: 0, totalCount: 1 },
+    { date: '2026-12-10', completed: [], carriedCount: 0, totalCount: 0 }
+  ];
+  store.rollover(s, '2026-12-14');
+  assert.strictEqual(s.archive.some((e) => e.date === '2026-10-01'), false);
+  assert.strictEqual(s.archive.some((e) => e.date === '2026-12-10'), true);
+});

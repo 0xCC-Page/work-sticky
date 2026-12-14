@@ -80,6 +80,63 @@ function loadState(filePath) {
   }
 }
 
+function ensureArchiveEntry(map, date) {
+  let entry = map.get(date);
+  if (!entry) {
+    entry = { date, completed: [], carriedCount: 0, totalCount: 0 };
+    map.set(date, entry);
+  }
+  return entry;
+}
+
+function pruneArchive(state, today) {
+  state.archive = state.archive.filter((e) => daysBetween(e.date, today) <= ARCHIVE_DAYS);
+}
+
+function rollover(state, today = todayStr()) {
+  const last = state.settings.lastRolloverDate;
+  if (!last) {
+    state.settings.lastRolloverDate = today;
+    return { changed: false };
+  }
+  const gap = daysBetween(last, today);
+  if (gap <= 0) return { changed: false };
+
+  const map = new Map(state.archive.map((e) => [e.date, e]));
+  const kept = [];
+
+  for (const item of state.items) {
+    if (item.doneDate) {
+      ensureArchiveEntry(map, item.doneDate.slice(0, 10))
+        .completed.push({ text: item.text, section: item.section });
+    } else {
+      kept.push(item);
+    }
+  }
+
+  const carryCount = kept.filter((i) => i.section === 'today' || i.section === 'tomorrow').length;
+  if (carryCount > 0) ensureArchiveEntry(map, last).carriedCount += carryCount;
+
+  for (const item of kept) {
+    if (item.section === 'today') {
+      item.carriedDays += gap;
+    } else if (item.section === 'tomorrow') {
+      item.section = 'today';
+      item.carriedDays += gap - 1;
+    }
+  }
+
+  for (const entry of map.values()) {
+    entry.totalCount = entry.completed.length + entry.carriedCount;
+  }
+
+  state.items = kept;
+  state.archive = [...map.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+  state.settings.lastRolloverDate = today;
+  pruneArchive(state, today);
+  return { changed: true };
+}
+
 module.exports = {
   VERSION,
   SECTIONS,
@@ -91,5 +148,7 @@ module.exports = {
   daysBetween,
   createInitialState,
   saveState,
-  loadState
+  loadState,
+  rollover,
+  pruneArchive
 };
