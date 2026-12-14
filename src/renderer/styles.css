@@ -228,6 +228,21 @@ main::-webkit-scrollbar-thumb { background: rgba(120, 113, 108, 0.25); border-ra
 }
 .history-switch button.active { background: var(--today-ink); color: #fff; }
 
+.history-close {
+  margin-left: 6px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.05);
+  color: #78716c;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.history-close:hover { background: rgba(0, 0, 0, 0.12); color: #44403c; }
+
 .history-chart {
   display: flex;
   align-items: flex-end;

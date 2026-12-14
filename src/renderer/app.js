@@ -234,7 +234,13 @@ function renderHistory(entries) {
     });
     switcher.append(b);
   }
-  head.append(title, switcher);
+  const close = document.createElement('button');
+  close.className = 'history-close';
+  close.textContent = '×';
+  close.title = '关闭';
+  close.addEventListener('click', () => historyPanel.classList.add('hidden'));
+
+  head.append(title, switcher, close);
 
   const chart = document.createElement('div');
   chart.className = 'history-chart';
