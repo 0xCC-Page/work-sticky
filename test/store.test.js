@@ -241,3 +241,57 @@ test('getHistory 按时间范围倒序返回', () => {
   const month = store.getHistory(s, 30, '2026-12-14');
   assert.strictEqual(month.length, 3);
 });
+
+test('updateItemText 去空白、拒绝空值、截断超长，未知 id 返回 null', () => {
+  const s = store.createInitialState();
+  const item = store.addItem(s, { section: 'today', text: '旧文字' }, '2026-12-14');
+  assert.strictEqual(store.updateItemText(s, item.id, '  新文字  ').text, '新文字');
+  assert.strictEqual(store.updateItemText(s, item.id, '   '), null);
+  assert.strictEqual(s.items[0].text, '新文字');
+  assert.strictEqual(store.updateItemText(s, item.id, 'B'.repeat(300)).text.length, 200);
+  assert.strictEqual(store.updateItemText(s, 'not-exist', 'x'), null);
+});
+
+test('addItem 初始带空批注数组', () => {
+  const s = store.createInitialState();
+  const item = store.addItem(s, { section: 'today', text: 'A' }, '2026-12-14');
+  assert.deepStrictEqual(item.comments, []);
+});
+
+test('addComment 追加批注并记录时间，拒绝空值', () => {
+  const s = store.createInitialState();
+  const item = store.addItem(s, { section: 'today', text: 'A' }, '2026-12-14');
+  const c = store.addComment(s, item.id, '  等财务确认口径  ', new Date(2026, 11, 17, 14, 3));
+  assert.strictEqual(c.text, '等财务确认口径');
+  assert.strictEqual(c.createdAt, '2026-12-17 14:03');
+  assert.strictEqual(s.items[0].comments.length, 1);
+  assert.strictEqual(store.addComment(s, item.id, '   '), null);
+  assert.strictEqual(store.addComment(s, 'not-exist', 'x'), null);
+});
+
+test('deleteComment 按 id 删除并保留其余批注', () => {
+  const s = store.createInitialState();
+  const item = store.addItem(s, { section: 'today', text: 'A' }, '2026-12-14');
+  const c1 = store.addComment(s, item.id, '批注一');
+  const c2 = store.addComment(s, item.id, '批注二');
+  assert.strictEqual(store.deleteComment(s, item.id, c1.id).text, '批注一');
+  assert.deepStrictEqual(s.items[0].comments.map((c) => c.id), [c2.id]);
+  assert.strictEqual(store.deleteComment(s, item.id, c1.id), null);
+});
+
+test('loadState 为缺 comments 的旧数据补齐空数组', () => {
+  const file = path.join(tmpDir(), 'data.json');
+  const legacy = store.createInitialState();
+  legacy.items.push({
+    id: 'legacy-1',
+    text: '旧事项',
+    section: 'today',
+    createdDate: '2026-12-14',
+    doneDate: null,
+    carriedDays: 0
+  });
+  fs.writeFileSync(file, JSON.stringify(legacy), 'utf8');
+  const { state, warning } = store.loadState(file);
+  assert.strictEqual(warning, null);
+  assert.deepStrictEqual(state.items[0].comments, []);
+});

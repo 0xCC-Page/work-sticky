@@ -7,6 +7,7 @@ const { randomUUID } = require('node:crypto');
 const VERSION = 1;
 const SECTIONS = ['today', 'tomorrow', 'upcoming'];
 const MAX_TEXT = 200;
+const MAX_COMMENT = 500;
 const ARCHIVE_DAYS = 30;
 const DEFAULT_OPACITY = 0.87;
 
@@ -55,6 +56,14 @@ function saveState(filePath, state) {
   fs.renameSync(tmp, filePath);
 }
 
+// 旧版本数据没有 comments 字段，读入时补齐，调用处就不必到处判空
+function normalizeItems(state) {
+  for (const item of state.items) {
+    if (!Array.isArray(item.comments)) item.comments = [];
+  }
+  return state;
+}
+
 function loadState(filePath) {
   if (!fs.existsSync(filePath)) {
     const state = createInitialState();
@@ -64,7 +73,7 @@ function loadState(filePath) {
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
     if (!isValidState(parsed)) throw new Error('结构不符合预期');
-    return { state: parsed, warning: null };
+    return { state: normalizeItems(parsed), warning: null };
   } catch (err) {
     const backup = filePath.replace(/\.json$/, `.corrupt-${Date.now()}.json`);
     try {
@@ -148,10 +157,40 @@ function addItem(state, { section, text }, today = todayStr()) {
     section: target,
     createdDate: today,
     doneDate: null,
-    carriedDays: 0
+    carriedDays: 0,
+    comments: []
   };
   state.items.push(item);
   return item;
+}
+
+function updateItemText(state, id, text) {
+  const item = state.items.find((i) => i.id === id);
+  if (!item) return null;
+  const clean = String(text ?? '').trim().slice(0, MAX_TEXT);
+  if (!clean) return null;
+  item.text = clean;
+  return item;
+}
+
+function addComment(state, id, text, now = new Date()) {
+  const item = state.items.find((i) => i.id === id);
+  if (!item) return null;
+  const clean = String(text ?? '').trim().slice(0, MAX_COMMENT);
+  if (!clean) return null;
+  if (!Array.isArray(item.comments)) item.comments = [];
+  const comment = { id: randomUUID(), text: clean, createdAt: formatStamp(now) };
+  item.comments.push(comment);
+  return comment;
+}
+
+function deleteComment(state, id, commentId) {
+  const item = state.items.find((i) => i.id === id);
+  if (!item || !Array.isArray(item.comments)) return null;
+  const index = item.comments.findIndex((c) => c.id === commentId);
+  if (index === -1) return null;
+  const [comment] = item.comments.splice(index, 1);
+  return comment;
 }
 
 function toggleItem(state, id, now = new Date()) {
@@ -200,6 +239,7 @@ module.exports = {
   VERSION,
   SECTIONS,
   MAX_TEXT,
+  MAX_COMMENT,
   ARCHIVE_DAYS,
   DEFAULT_OPACITY,
   todayStr,
@@ -211,6 +251,9 @@ module.exports = {
   rollover,
   pruneArchive,
   addItem,
+  updateItemText,
+  addComment,
+  deleteComment,
   toggleItem,
   deleteItem,
   restoreItem,

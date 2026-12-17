@@ -21,12 +21,23 @@ const state = {
   version: 1,
   settings: { bounds: null, opacity: 0.94, clickThrough: false, lastRolloverDate: today },
   items: [
-    { id: 'a1', text: '整理周报数据，含 Q4 汇总', section: 'today', createdDate: daysAgo(2), doneDate: null, carriedDays: 2 },
-    { id: 'a2', text: '评审便利贴原型', section: 'today', createdDate: today, doneDate: null, carriedDays: 0 },
-    { id: 'a3', text: '回复产品确认邮件', section: 'today', createdDate: today, doneDate: stamp, carriedDays: 0 },
-    { id: 'b1', text: '需求对齐会 10:00', section: 'tomorrow', createdDate: today, doneDate: null, carriedDays: 0 },
-    { id: 'b2', text: '验收测试用例评审', section: 'tomorrow', createdDate: today, doneDate: null, carriedDays: 0 },
-    { id: 'c1', text: '季度汇报材料初稿', section: 'upcoming', createdDate: today, doneDate: null, carriedDays: 0 }
+    {
+      id: 'a1',
+      text: '整理周报数据，含 Q4 汇总',
+      section: 'today',
+      createdDate: daysAgo(2),
+      doneDate: null,
+      carriedDays: 2,
+      comments: [
+        { id: 'k1', text: '等财务确认口径后再定稿', createdAt: `${daysAgo(1)} 16:20` },
+        { id: 'k2', text: '图表用上季度同款配色', createdAt: `${today} 09:12` }
+      ]
+    },
+    { id: 'a2', text: '评审便利贴原型', section: 'today', createdDate: today, doneDate: null, carriedDays: 0, comments: [] },
+    { id: 'a3', text: '回复产品确认邮件', section: 'today', createdDate: today, doneDate: stamp, carriedDays: 0, comments: [] },
+    { id: 'b1', text: '需求对齐会 10:00', section: 'tomorrow', createdDate: today, doneDate: null, carriedDays: 0, comments: [] },
+    { id: 'b2', text: '验收测试用例评审', section: 'tomorrow', createdDate: today, doneDate: null, carriedDays: 0, comments: [] },
+    { id: 'c1', text: '季度汇报材料初稿', section: 'upcoming', createdDate: today, doneDate: null, carriedDays: 0, comments: [] }
   ],
   archive: [
     {
@@ -85,6 +96,18 @@ function registerMockIpc() {
   });
   ipcMain.handle('item:toggle', (_e, { id }) => {
     store.toggleItem(state, id, now);
+    return snapshot();
+  });
+  ipcMain.handle('item:update', (_e, { id, text }) => {
+    store.updateItemText(state, id, text);
+    return snapshot();
+  });
+  ipcMain.handle('comment:add', (_e, { id, text }) => {
+    store.addComment(state, id, text, now);
+    return snapshot();
+  });
+  ipcMain.handle('comment:delete', (_e, { id, commentId }) => {
+    store.deleteComment(state, id, commentId);
     return snapshot();
   });
   ipcMain.handle('item:delete', (_e, { id }) => {
@@ -147,6 +170,13 @@ async function main() {
   fs.writeFileSync(path.join(OUT_DIR, 'note-history.png'), historyShot.toPNG());
 
   await win.webContents.executeJavaScript("document.getElementById('historyPanel').classList.add('hidden')");
+  await win.webContents.executeJavaScript("document.querySelector('.comment-chip').click()");
+  await wait(400);
+  const commentShot = await win.capturePage();
+  fs.writeFileSync(path.join(OUT_DIR, 'note-comment.png'), commentShot.toPNG());
+  await win.webContents.executeJavaScript("document.querySelector('.comment-chip').click()");
+  await wait(200);
+
   await win.webContents.executeJavaScript(
     "document.querySelector('.add-input') || document.querySelectorAll('.add-row')[0].click()"
   );

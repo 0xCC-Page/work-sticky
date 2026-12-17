@@ -312,6 +312,21 @@ function registerIpc() {
     persistNow();
     return snapshot();
   });
+  ipcMain.handle('item:update', (_e, { id, text }) => {
+    store.updateItemText(state, id, text);
+    persistNow();
+    return snapshot();
+  });
+  ipcMain.handle('comment:add', (_e, { id, text }) => {
+    store.addComment(state, id, text);
+    persistNow();
+    return snapshot();
+  });
+  ipcMain.handle('comment:delete', (_e, { id, commentId }) => {
+    store.deleteComment(state, id, commentId);
+    persistNow();
+    return snapshot();
+  });
   ipcMain.handle('item:delete', (_e, { id }) => {
     lastDeleted = store.deleteItem(state, id);
     persistNow();

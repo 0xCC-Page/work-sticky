@@ -21,6 +21,9 @@ let lastDeleteAt = 0;
 
 let view = { items: [], settings: {}, warning: null };
 let activeAddSection = null;
+let editingId = null;
+const openComments = new Set();
+let pendingFocus = null;
 
 function weekLabel(d = new Date()) {
   const names = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -33,7 +36,117 @@ function sortSection(list) {
   return [...undone, ...done];
 }
 
+function renderEditInput(item) {
+  const input = document.createElement('input');
+  input.className = 'edit-input';
+  input.value = item.text;
+  input.maxLength = 200;
+  let settled = false;
+  const finish = async (save) => {
+    if (settled) return;
+    settled = true;
+    editingId = null;
+    const text = input.value.trim();
+    if (save && text && text !== item.text) {
+      view = await window.sticky.updateItem({ id: item.id, text });
+    }
+    render();
+  };
+  input.addEventListener('keydown', (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') finish(true);
+    else if (ev.key === 'Escape') finish(false);
+  });
+  // 重新渲染会连带移除输入框，此时不重复提交
+  input.addEventListener('blur', () => {
+    if (input.isConnected) finish(true);
+  });
+  return input;
+}
+
+function renderCommentLines(item, peek) {
+  const comments = Array.isArray(item.comments) ? item.comments : [];
+  const box = document.createElement('div');
+  box.className = peek ? 'comment-peek' : 'comment-box';
+
+  for (const c of comments) {
+    const line = document.createElement('div');
+    line.className = 'comment-line';
+    const time = document.createElement('span');
+    time.className = 'comment-time';
+    time.textContent = c.createdAt.slice(5);
+    time.title = c.createdAt;
+    const body = document.createElement('span');
+    body.className = 'comment-text';
+    body.textContent = c.text;
+
+    const del = document.createElement('button');
+    del.className = 'comment-del';
+    del.textContent = '×';
+    del.title = '删除批注';
+    del.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      view = await window.sticky.deleteComment({ id: item.id, commentId: c.id });
+      render();
+    });
+    line.append(time, body, del);
+    box.append(line);
+  }
+  return box;
+}
+
+function renderComments(item) {
+  const box = renderCommentLines(item, false);
+
+  const input = document.createElement('input');
+  input.className = 'comment-input';
+  input.placeholder = '添加批注，回车保存';
+  input.maxLength = 500;
+  input.addEventListener('keydown', async (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Escape') {
+      openComments.delete(item.id);
+      render();
+    } else if (ev.key === 'Enter') {
+      const text = input.value.trim();
+      if (!text) {
+        openComments.delete(item.id);
+        render();
+        return;
+      }
+      view = await window.sticky.addComment({ id: item.id, text });
+      // 保存后收起面板，批注内容在悬停时仍可查看
+      openComments.delete(item.id);
+      render();
+    }
+  });
+  box.append(input);
+  return box;
+}
+
+function startEdit(id) {
+  openComments.delete(id);
+  editingId = id;
+  pendingFocus = { kind: 'edit', id };
+  render();
+}
+
+function toggleComments(id) {
+  editingId = null;
+  if (openComments.has(id)) {
+    openComments.delete(id);
+  } else {
+    openComments.add(id);
+    pendingFocus = { kind: 'comment', id };
+  }
+  render();
+}
+
 function renderItem(item) {
+  const wrap = document.createElement('div');
+  wrap.className = 'item-wrap';
+  wrap.dataset.id = item.id;
+
   const row = document.createElement('div');
   row.className = 'item' + (item.doneDate ? ' done' : '');
   row.dataset.section = item.section;
@@ -43,19 +156,64 @@ function renderItem(item) {
   check.className = 'check';
   check.textContent = item.doneDate ? '✓' : '';
 
-  const text = document.createElement('span');
-  text.className = 'item-text';
-  text.textContent = item.text;
-
   check.addEventListener('click', async () => {
     view = await window.sticky.toggleItem({ id: item.id });
     render();
   });
 
-  row.append(check, text);
+  row.append(check);
+
+  const main = document.createElement('div');
+  main.className = 'item-main';
+  if (editingId === item.id) {
+    main.append(renderEditInput(item));
+  } else {
+    const text = document.createElement('span');
+    text.className = 'item-text';
+    text.textContent = item.text;
+    main.append(text);
+  }
+  // 推迟标签放到文字下一行，避免挤占横向空间
+  if (item.carriedDays > 0 && !item.doneDate) {
+    const tag = document.createElement('span');
+    tag.className = 'carried-tag';
+    tag.textContent = `推迟 ${item.carriedDays} 天`;
+    main.append(tag);
+  }
+  row.append(main);
+
+  const comments = Array.isArray(item.comments) ? item.comments : [];
+  if (comments.length > 0) {
+    const chip = document.createElement('span');
+    chip.className = 'comment-chip comment-toggle';
+    chip.textContent = `❝${comments.length}`;
+    chip.title = `${comments.length} 条批注，移动鼠标查看，点击添加`;
+    chip.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      toggleComments(item.id);
+    });
+    row.append(chip);
+  }
 
   const actions = document.createElement('span');
   actions.className = 'item-actions';
+
+  const editBtn = document.createElement('button');
+  editBtn.textContent = '✎';
+  editBtn.title = '编辑文字';
+  editBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    startEdit(item.id);
+  });
+
+  const noteBtn = document.createElement('button');
+  noteBtn.textContent = '❝';
+  noteBtn.title = '批注';
+  noteBtn.className = 'comment-toggle';
+  noteBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    toggleComments(item.id);
+  });
 
   const moveBtn = document.createElement('button');
   moveBtn.textContent = '⇢';
@@ -78,7 +236,7 @@ function renderItem(item) {
     render();
   });
 
-  actions.append(moveBtn, delBtn);
+  actions.append(editBtn, noteBtn, moveBtn, delBtn);
   row.append(actions);
 
   row.addEventListener('contextmenu', (ev) => {
@@ -86,13 +244,15 @@ function renderItem(item) {
     openCtxMenu(ev.clientX, ev.clientY, item);
   });
 
-  if (item.carriedDays > 0 && !item.doneDate) {
-    const tag = document.createElement('span');
-    tag.className = 'carried-tag';
-    tag.textContent = `推迟 ${item.carriedDays} 天`;
-    row.append(tag);
+  wrap.append(row);
+
+  if (openComments.has(item.id)) {
+    wrap.append(renderComments(item));
+  } else if (comments.length > 0) {
+    // 收起状态：鼠标移到条目上才展示批注，不占常驻空间
+    wrap.append(renderCommentLines(item, true));
   }
-  return row;
+  return wrap;
 }
 
 function renderSection(def) {
@@ -170,6 +330,27 @@ function renderSection(def) {
 
 function openCtxMenu(x, y, item) {
   ctxMenu.replaceChildren();
+
+  const edit = document.createElement('button');
+  edit.textContent = '编辑文字';
+  edit.addEventListener('click', () => {
+    hideCtxMenu();
+    startEdit(item.id);
+  });
+
+  const note = document.createElement('button');
+  note.textContent = '添加批注';
+  note.addEventListener('click', () => {
+    hideCtxMenu();
+    if (!openComments.has(item.id)) toggleComments(item.id);
+    else {
+      pendingFocus = { kind: 'comment', id: item.id };
+      render();
+    }
+  });
+
+  ctxMenu.append(edit, note);
+
   for (const key of ['today', 'tomorrow', 'upcoming']) {
     if (key === item.section) continue;
     const b = document.createElement('button');
@@ -193,7 +374,7 @@ function openCtxMenu(x, y, item) {
   ctxMenu.append(del);
 
   ctxMenu.style.left = `${Math.min(x, window.innerWidth - 120)}px`;
-  ctxMenu.style.top = `${Math.min(y, window.innerHeight - 100)}px`;
+  ctxMenu.style.top = `${Math.min(y, window.innerHeight - 140)}px`;
   ctxMenu.classList.remove('hidden');
 }
 
@@ -201,7 +382,20 @@ function hideCtxMenu() {
   ctxMenu.classList.add('hidden');
 }
 
-document.addEventListener('click', () => hideCtxMenu());
+document.addEventListener('click', (ev) => {
+  hideCtxMenu();
+  if (openComments.size === 0) return;
+  if (ev.target.closest('.comment-box') || ev.target.closest('.comment-toggle')) return;
+  openComments.clear();
+  render();
+});
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && openComments.size > 0) {
+    openComments.clear();
+    render();
+  }
+});
 document.addEventListener('contextmenu', (ev) => {
   if (!ev.target.closest('.item')) hideCtxMenu();
 });
@@ -315,6 +509,17 @@ async function loadHistory() {
   renderHistory(entries);
 }
 
+function applyPendingFocus() {
+  if (!pendingFocus) return;
+  const { kind, id } = pendingFocus;
+  pendingFocus = null;
+  const wrap = document.querySelector(`.item-wrap[data-id="${id}"]`);
+  const input = wrap?.querySelector(kind === 'edit' ? '.edit-input' : '.comment-input');
+  if (!input) return;
+  input.focus();
+  if (kind === 'edit') input.select();
+}
+
 function render() {
   el.todayLabel.textContent = weekLabel();
   el.sections.replaceChildren(...SECTIONS.map(renderSection));
@@ -338,6 +543,8 @@ function render() {
   const locked = !!view.settings.clickThrough;
   lockBtn.textContent = locked ? '◆' : '◇';
   lockBtn.title = locked ? '已锁定（鼠标穿透），点击解锁' : '锁定（鼠标穿透）';
+
+  applyPendingFocus();
 }
 
 window.sticky.onStateChanged(async () => {
