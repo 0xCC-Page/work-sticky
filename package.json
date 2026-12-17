@@ -7,7 +7,7 @@
     "start": "electron .",
     "test": "node --test",
     "icon": "node scripts/make-icon.js",
-    "dist": "npm run icon && electron-builder --win"
+    "dist": "npm run icon && electron-builder --win --publish never"
   },
   "devDependencies": {
     "electron": "^33.2.0",
